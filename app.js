@@ -21,6 +21,11 @@
   const prep = qs => qs.map((q, i) => ({ ...q, i, time: q.time || QUIZ.defaultTime || 20, multi: q.correct.length > 1 || !!q.multi }));
   let QS = Array.isArray(QUIZ.questions) ? prep(QUIZ.questions) : [];
   let N = QS.length;
+  // Scoring: every right answer is worth PTS_CORRECT, plus a small speed bonus (up to PTS_SPEED).
+  // With 1000 + 50 over 18 questions, the speed bonus can never outweigh one more right answer:
+  // more right answers always ranks higher, speed only separates people with the same number right.
+  const PTS_CORRECT = (QUIZ.points && QUIZ.points.correct) || 1000;
+  const PTS_SPEED = QUIZ.points && QUIZ.points.speedBonus != null ? QUIZ.points.speedBonus : 50;
   const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
   async function decryptQuiz(pw) {
     const e = QUIZ.enc;
@@ -214,7 +219,7 @@
       const a = answerOf(p, qi);
       if (!a) return { pts: 0, ok: false, ans: false };
       const q = QS[qi], T = q.time * 1000, ok = sameSet(a.ch, q.correct);
-      return { pts: ok ? Math.round(1000 * (1 - Math.min(a.ms, T) / T / 2)) : 0, ok, ans: true };
+      return { pts: ok ? Math.round(PTS_CORRECT + PTS_SPEED * (1 - Math.min(a.ms, T) / T)) : 0, ok, ans: true };
     }
     const doneUpTo = () => (['rev', 'board', 'end'].includes(H.ph) ? H.q : H.q - 1);
     function standings(upTo) {
