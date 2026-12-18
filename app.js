@@ -252,17 +252,33 @@
     const pubSoon = () => { clearTimeout(pubDebounce); pubDebounce = setTimeout(pubState, 350); };
 
     /* --- flow --- */
+    let lastAct = 0;
+    const tooSoon = () => { const t = Date.now(); if (t - lastAct < 700) return true; lastAct = t; return false; };
     function go() {
-      if (document.querySelector('.modal')) return;
+      if (document.querySelector('.modal') || tooSoon()) return;
       if (H.ph === 'lobby') { H.q = 0; startQuestion(); }
       else if (H.ph === 'q') reveal();
       else if (H.ph === 'rev') { H.ph = H.q === N - 1 ? 'end' : 'board'; afterChange(); }
       else if (H.ph === 'board') { H.q++; startQuestion(); }
       else if (H.ph === 'end') newGame();
     }
+    // One step back: undo an accidental click (results shown too early, skipped a screen, started the next question).
+    function back() {
+      if (document.querySelector('.modal') || H.ph === 'lobby' || tooSoon()) return;
+      if (H.ph === 'rev') {
+        const T = QS[H.q].time * 1000, used = H.cut[H.q] != null ? H.cut[H.q] : T;
+        H.cut[H.q] = null; H.ph = 'q'; H.endAt = Date.now() + Math.max(5000, T - used);
+      } else if (H.ph === 'board' || H.ph === 'end') H.ph = 'rev';
+      else if (H.ph === 'q') {
+        H.cut[H.q] = null;
+        if (H.q === 0) { H.q = -1; H.ph = 'lobby'; } else { H.q--; H.ph = 'board'; }
+      }
+      afterChange();
+      toast('Went back one step');
+    }
     function startQuestion() {
       H.ph = 'q'; H.cut[H.q] = null; H.endAt = Date.now() + QS[H.q].time * 1000;
-      afterChange();
+      afterChange(); onPlayers();
     }
     function reveal() {
       if (H.ph !== 'q') return;
@@ -313,9 +329,10 @@
       else if (H.ph === 'board') renderBoard();
       else renderEnd();
     }
-    const bar = (label, disabled) => `<footer class="hostbar"><span id="conn">${connHTML()}</span><span>Game <b>${esc(H.code)}</b></span><button class="ghost" id="fs" title="Full screen (F)">Full screen</button><button class="ghost" id="ng">New game</button><span class="grow"></span><span>Space / → to continue</span><button class="primary" id="go"${disabled ? ' disabled' : ''}>${esc(label)}</button></footer>`;
+    const bar = (label, disabled) => `<footer class="hostbar"><span id="conn">${connHTML()}</span><span>Game <b>${esc(H.code)}</b></span><button class="ghost" id="fs" title="Full screen (F)">Full screen</button><button class="ghost" id="ng">New game</button><span class="grow"></span><span>→ next · ← back</span>${H.ph !== 'lobby' ? '<button class="ghost" id="bk" title="Go back one step (←)">Back</button>' : ''}<button class="primary" id="go"${disabled ? ' disabled' : ''}>${esc(label)}</button></footer>`;
     function wire() {
       document.getElementById('go')?.addEventListener('click', go);
+      document.getElementById('bk')?.addEventListener('click', back);
       document.getElementById('ng')?.addEventListener('click', newGame);
       document.getElementById('fs')?.addEventListener('click', toggleFS);
     }
@@ -353,6 +370,7 @@
         b.addEventListener('click', () => kick(pid));
         li.appendChild(b); ul.appendChild(li);
       });
+      ul.dataset.size = ids.length > 70 ? 'xs' : ids.length > 45 ? 's' : ids.length > 24 ? 'm' : '';
       document.getElementById('pcount').textContent = ids.length;
       document.getElementById('phint').textContent = ids.length ? 'Click a name to remove it. Press Start when everyone is in.' : 'Waiting for players to join…';
     }
@@ -451,6 +469,8 @@
         if (e.target.closest('button') && e.target.id !== 'go' && e.key !== 'ArrowRight') return;
         e.preventDefault();
         const b = document.getElementById('go'); if (b && !b.disabled) go();
+      } else if (e.key === 'ArrowLeft' || e.key === 'Backspace' || e.key === 'PageUp') {
+        e.preventDefault(); back();
       } else if (e.key === 'f' || e.key === 'F') toggleFS();
     });
 
@@ -493,7 +513,7 @@
       P.st = s;
       if (s.ph === 'q') {
         const now = Date.now();
-        if (P.start[s.q] == null) P.start[s.q] = now - Math.max(0, (s.dur | 0) - (s.left | 0));
+        P.start[s.q] = now - Math.max(0, (s.dur | 0) - (s.left | 0));
         P.endAt = now + (s.left | 0);
       }
       render();
